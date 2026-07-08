@@ -1,5 +1,5 @@
 /**
- * 环境检测（Node 来自 nodejs.org；Firefox 手动安装）
+ * 环境检测（Node 来自 nodejs.org；Chrome 为默认浏览器）
  */
 
 import { execSync, spawnSync } from "node:child_process";
@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveFirefoxExecutable, DEFAULT_FIREFOX } from "./bidi-client.js";
+import { getBrowserEngineConfig } from "./browser-engine.js";
 import {
   ensureAccessibility,
   ensureAutomation,
@@ -73,6 +74,24 @@ function getNodeMajor() {
   } catch {
     return 0;
   }
+}
+
+function chromeInstalled() {
+  const cfg = getBrowserEngineConfig();
+  if (cfg.chromeExecutable && fs.existsSync(cfg.chromeExecutable)) return true;
+  return commandExists("google-chrome") || commandExists("chromium") || commandExists("chrome");
+}
+
+export function ensureChrome({ quiet } = {}) {
+  const cfg = getBrowserEngineConfig();
+  if (chromeInstalled()) {
+    log(`✓ Chrome: ${cfg.chromeExecutable}`, quiet);
+    return;
+  }
+
+  throw new Error(
+    "未检测到 Google Chrome。请安装 Chrome，或设置 CHROME_EXECUTABLE=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  );
 }
 
 function firefoxInstalled() {
@@ -150,13 +169,15 @@ export function ensureProjectLayout({ quiet } = {}) {
  * @param {object} [options]
  * @param {boolean} [options.quiet]
  * @param {boolean} [options.skipFirefox]
+ * @param {boolean} [options.skipChrome]
  * @param {boolean} [options.skipAccessibility]
  * @param {boolean} [options.skipAutomation]
  */
 export async function ensureEnvironment(options = {}) {
   const {
     quiet = false,
-    skipFirefox = false,
+    skipFirefox = true,
+    skipChrome = false,
     skipAccessibility = false,
     skipAutomation = false,
   } = options;
@@ -173,6 +194,9 @@ export async function ensureEnvironment(options = {}) {
   ensureNode({ quiet });
   if (!skipFirefox) {
     ensureFirefox({ quiet });
+  }
+  if (!skipChrome) {
+    ensureChrome({ quiet });
   }
   ensureProjectLayout({ quiet });
   if (!skipAccessibility) {
@@ -199,7 +223,10 @@ export async function checkEnvironment(options = {}) {
     issues.push(`Node ${MIN_NODE_MAJOR}+ 未满足（当前 ${nodeMajor || "无"}）`);
   }
 
-  if (!firefoxInstalled()) {
+  const browserConfig = getBrowserEngineConfig(options);
+  if (browserConfig.engine === "chrome") {
+    if (!chromeInstalled()) issues.push("Chrome 未安装");
+  } else if (!firefoxInstalled()) {
     issues.push("Firefox 未安装");
   }
 
@@ -234,7 +261,9 @@ export async function checkEnvironment(options = {}) {
   if (!options.quiet) {
     console.log("环境自检:");
     console.log("  node:", nodeMajor ? `v${nodeMajor}` : "缺失");
-    console.log("  firefox:", firefoxInstalled() ? "ok" : "缺失");
+    console.log("  browser:", browserConfig.engine);
+    console.log("  chrome:", chromeInstalled() ? "ok" : "缺失");
+    console.log("  firefox fallback:", firefoxInstalled() ? "ok" : "缺失");
     console.log(
       "  辅助功能:",
       accessibilityOk ? `ok（${host.name}）` : `未授权（请勾选 ${host.name}）`

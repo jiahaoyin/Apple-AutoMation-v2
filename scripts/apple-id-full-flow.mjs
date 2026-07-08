@@ -17,18 +17,24 @@ import { confirmOrPromptAppleCredentials } from "./lib/credentials.js";
 import { runMacSettingsLoginPhase } from "./lib/mac-settings-login.js";
 import { createReportDir, writeReport } from "./lib/report.js";
 import { ensureEnvironment } from "./lib/env-setup.js";
+import { browserEngineLabel, getBrowserEngineConfig } from "./lib/browser-engine.js";
 
 const skipMac = process.argv.includes("--skip-mac");
 const skipBrowser = process.argv.includes("--skip-browser");
 const skipSetup = process.argv.includes("--skip-setup");
+const browserConfig = getBrowserEngineConfig();
 
 async function main() {
   console.log("═══════════════════════════════════════════");
-  console.log(" Apple ID 流程：Mac 系统设置 → Firefox account");
+  console.log(` Apple ID 流程：Mac 系统设置 → ${browserEngineLabel(browserConfig.engine)} account`);
   console.log("═══════════════════════════════════════════\n");
 
   if (!skipSetup) {
-    await ensureEnvironment({ quiet: false, skipFirefox: skipBrowser });
+    await ensureEnvironment({
+      quiet: false,
+      skipFirefox: skipBrowser || browserConfig.engine !== "firefox",
+      skipChrome: skipBrowser || browserConfig.engine !== "chrome",
+    });
     console.log("");
   }
 
@@ -60,6 +66,7 @@ async function main() {
       report.phases.accountBrowser = await runAccountBrowserPhase({
         creds,
         reportDir,
+        browserConfig,
       });
     } catch (e) {
       report.phases.accountBrowser = {
@@ -69,7 +76,7 @@ async function main() {
       throw e;
     }
   } else {
-    console.log("[Firefox] --skip-browser：跳过浏览器阶段\n");
+    console.log(`[${browserEngineLabel(browserConfig.engine)}] --skip-browser：跳过浏览器阶段\n`);
     report.phases.accountBrowser = { skipped: true };
   }
 

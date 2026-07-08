@@ -52,6 +52,18 @@ const COPY_PATHS = [
   "scripts/lib/mac-settings-2fa.js",
   "scripts/lib/bidi-client.js",
   "scripts/lib/human-input-bidi.js",
+  "scripts/lib/browser-engine.js",
+  "scripts/lib/apple-account-flow.js",
+  "scripts/lib/chrome-account-adapter.js",
+  "scripts/lib/chrome-cdp/client.js",
+  "scripts/lib/chrome-cdp/dom.js",
+  "scripts/lib/chrome-cdp/input.js",
+  "scripts/lib/chrome-cdp/launch.js",
+  "scripts/lib/chrome-cdp/targets.js",
+  "scripts/lib/mac-2fa/actor.js",
+  "scripts/lib/mac-2fa/state.js",
+  "scripts/lib/mac-2fa/system-adapter.js",
+  "scripts/lib/probe-gate.js",
   "scripts/lib/mac-settings-login.js",
   "scripts/lib/account-browser-flow.js",
   "scripts/lib/anti-automation.js",
@@ -143,7 +155,7 @@ function buildPackageJson(destRoot) {
     version: VERSION,
     private: true,
     description:
-      "macOS 系统设置 Apple ID 登录 + Firefox BiDi account.apple.com 采集（独立分发包）",
+      "macOS 系统设置 Apple ID 登录 + Chrome CDP account.apple.com 采集（独立分发包）",
     type: "module",
     engines: { node: ">=18" },
     scripts: {
@@ -178,7 +190,7 @@ function buildReadme(destRoot) {
 
 - **macOS 15 Sequoia**（推荐 / 测试平台）
 - **Node.js 18+**（[nodejs.org](https://nodejs.org) 官方安装包，或 \`./install.sh\` 自动下载官方二进制）
-- **Firefox**（[mozilla.org/firefox](https://www.mozilla.org/firefox/) 手动安装）
+- **Google Chrome**（默认 CDP 浏览器）
 - **辅助功能权限**：\`./install.sh\` 会自动检测；未授权时将打开系统设置并等待你勾选终端 App（如 Terminal / iTerm）
 
 ## 快速开始
@@ -198,8 +210,8 @@ cd apple-id-automation-${VERSION}
 
 1. **Mac 系统设置**：自动填入 Apple ID / 密码；**手机验证码需人工**在系统界面完成
 2. **等待**：脚本轮询直至检测到系统设置已登录（或按 Enter 手动确认）
-3. **Firefox**：独立 Profile + WebDriver BiDi + 人工模拟输入
-4. **account.apple.com**：登录 → macOS 2FA 弹窗自动读码 → 采集姓名、生日
+3. **Chrome**：独立 Profile + Chrome CDP + 人工模拟输入
+4. **account.apple.com**：登录 → macOS 2FA actor 自动读码 → 填入网页 → 保留登录后页面
 5. **输出**：\`data/reports/apple-id-flow-*/report.json\` 与 \`screenshots/\`
 
 ## 命令
@@ -222,7 +234,7 @@ cd apple-id-automation-${VERSION}
 |------|------|
 | \`APPLE_ID\` | Apple ID 邮箱 |
 | \`APPLE_PASSWORD\` | 密码 |
-| \`FIREFOX_EXECUTABLE\` | 可选，非默认 Firefox 路径 |
+| \`CHROME_EXECUTABLE\` | 可选，非默认 Chrome 路径 |
 | \`FIREFOX_PROFILE_DIR\` | 可选，默认 \`./data/firefox-apple-automation\` |
 
 ## 故障排查
@@ -252,6 +264,13 @@ APPLE_ID=your@email.com
 APPLE_PASSWORD=your_password
 
 # 可选
+# BROWSER_ENGINE=chrome
+# CHROME_EXECUTABLE=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+# CHROME_PROFILE_DIR=./data/chrome-apple-automation
+# PROBE_BASE=http://127.0.0.1:8787
+# PROBE_SESSION_ID=your-session-id
+
+# Firefox fallback
 # FIREFOX_EXECUTABLE=/Applications/Firefox.app/Contents/MacOS/firefox
 # FIREFOX_PROFILE_DIR=./data/firefox-apple-automation
 `

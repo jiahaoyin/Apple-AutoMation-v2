@@ -7,6 +7,7 @@
 
 import { loadEnvFile } from "./lib/credentials.js";
 import { resolveFirefoxExecutable } from "./lib/bidi-client.js";
+import { getBrowserEngineConfig } from "./lib/browser-engine.js";
 import { isMacSettingsSignedIn } from "./lib/mac-settings-login.js";
 import { checkEnvironment, ensureEnvironment } from "./lib/env-setup.js";
 import { ensureMacOS15, getMacOSVersion } from "./lib/macos.js";
@@ -25,7 +26,10 @@ if (install) {
 
 const result = await checkEnvironment({ quiet: false });
 
-console.log("  firefox path:", resolveFirefoxExecutable());
+const browserConfig = getBrowserEngineConfig();
+console.log("  browser engine:", browserConfig.engine);
+console.log("  chrome path:", browserConfig.chromeExecutable);
+console.log("  firefox fallback path:", resolveFirefoxExecutable());
 console.log("  APPLE_ID:", process.env.APPLE_ID ? "已设置" : "未设置");
 console.log("  APPLE_PASSWORD:", process.env.APPLE_PASSWORD ? "已设置" : "未设置");
 

@@ -11,6 +11,7 @@ import { checkEnvironment, ensureEnvironment } from "./lib/env-setup.js";
 const checkOnly = process.argv.includes("--check-only");
 const quiet = process.argv.includes("--quiet");
 const skipFirefox = process.argv.includes("--skip-firefox");
+const skipChrome = process.argv.includes("--skip-chrome");
 const skipAccessibility = process.argv.includes("--skip-accessibility");
 const skipAutomation = process.argv.includes("--skip-automation");
 
@@ -20,7 +21,7 @@ async function main() {
     process.exit(result.ok ? 0 : 1);
   }
 
-  await ensureEnvironment({ quiet, skipFirefox, skipAccessibility, skipAutomation });
+  await ensureEnvironment({ quiet, skipFirefox, skipChrome, skipAccessibility, skipAutomation });
   const result = await checkEnvironment({ quiet });
   if (!result.ok && result.issues.some((i) => !i.includes(".env"))) {
     console.warn("警告: 仍有未解决项:", result.issues.join("; "));

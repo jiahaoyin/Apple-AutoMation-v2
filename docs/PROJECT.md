@@ -1,8 +1,8 @@
 # Apple ID Automation — 项目上下文文档
 
 > **用途**：新开会话 / 新协作者快速了解本项目。  
-> **仓库**：独立项目，与 `ChromeTest`（浏览器指纹探针）分离维护。  
-> **本地路径**：`/Users/yu/Apple-AutoMation`  
+> **仓库**：独立项目；浏览器风险探针由 ChromeTest 提供 gate 能力。  
+> **本地路径**：`/Users/yu/Apple-AutoMation` 或当前隔离 worktree  
 > **目标系统**：macOS 15 Sequoia
 
 ---
@@ -13,26 +13,29 @@
 
 | 阶段 | 方式 | 人工介入 |
 |------|------|----------|
-| Mac 系统设置登录 Apple ID | AppleScript GUI | **手机 SMS 验证码** |
+| Mac 系统设置登录 Apple ID | AppleScript GUI + Swift AX helper | **手机 SMS 验证码** |
 | 等待 Mac 登录完成 | 轮询 + 可选 Enter 确认 | 验证码输入后等待 |
-| Firefox 打开 account.apple.com | WebDriver BiDi + 拟人输入 | — |
-| 浏览器 2FA | macOS `FollowUpUI` 弹窗读码 | 需 Mac 已登录同账号 |
-| 采集个人信息 | 页面解析 | — |
+| Chrome 打开 account.apple.com | Chrome CDP + 独立 Profile + 拟人输入 | — |
+| 浏览器 2FA | macOS FollowUpUI 弹窗 actor：先 Allow、再稳定读码、再填网页 | 需 Mac 已登录同账号 |
+| 登录后保留页面 | Chrome 页面停留，供后续单独测试采集 | — |
 
-**未实现 / 后续**：`developer.apple.com`、`appstoreconnect.apple.com` 多标签流程。
+Firefox/BiDi 仍保留为历史 fallback，但不是默认路线。
 
 ---
 
-## 2. 技术选型（为何不用 Chrome/Playwright）
+## 2. 技术选型
 
 | 层级 | 选型 | 原因 |
 |------|------|------|
-| Mac 2FA 弹窗 | `scripts/apple-2fa-wait.scpt` | 读 `FollowUpUI` 六位码 |
-| 系统设置填表 | AppleScript + System Events | 必须控制原生 UI |
-| 浏览器 | **Firefox** 独立 Profile | BiDi + `input.performActions` 拟人输入 |
-| 协议 | WebDriver BiDi（`ws://127.0.0.1:PORT/session`） | 非 CDP，降低检测面 |
+| 浏览器 | **Google Chrome** 独立 Profile | 与用户新路线一致，CDP 可控性更强 |
+| 协议 | **Chrome DevTools Protocol** | target/session/DOM/input 能拆分测试，便于诊断 |
+| 账号业务流 | `apple-account-flow.js` | 浏览器无关，Chrome/Firefox adapter 可替换 |
+| Chrome adapter | `chrome-account-adapter.js` + `chrome-cdp/*` | CDP launch/client/target/DOM/input 分层 |
+| Mac 2FA | `mac-2fa/state.js` + `mac-2fa/actor.js` | 明确状态机，禁止 Allow 前读码和旧码复用 |
+| 系统设置填表 | AppleScript + System Events + Swift AX | 必须控制原生 UI |
+| 探针门禁 | `probe-gate.js` + ChromeTest | 正式运行前可阻断高风险自动化信号 |
 | Node 依赖 | 无 npm 第三方包 | 原生 WebSocket、`child_process` |
-| 安装 | **不用 Homebrew** | Node 用 nodejs.org 官方包；Firefox 手动安装 |
+| 安装 | 不强依赖 Homebrew | Node 用 nodejs.org 官方包；Chrome 手动安装 |
 
 ---
 
@@ -40,109 +43,95 @@
 
 ```
 Apple-AutoMation/
-├── install.sh              # 环境安装（Node + 辅助功能）
-├── run.sh                  # 主入口
-├── package.json            # 版本号 = 发布版本
+├── install.sh
+├── run.sh
+├── package.json
 ├── .env.example
 ├── docs/
-│   └── PROJECT.md          # 本文件
+│   ├── PROJECT.md
+│   └── superpowers/
 ├── scripts/
-│   ├── apple-id-full-flow.mjs      # 主编排
+│   ├── apple-id-full-flow.mjs
 │   ├── setup-environment.mjs
 │   ├── check-environment.mjs
-│   ├── bootstrap-macos.sh          # Node 官方包引导
-│   ├── build-release.mjs           # 打 zip 并可选上传 GitHub Releases
-│   ├── fetch-latest.sh             # 从 Releases 下载最新 zip
-│   ├── bump-patch-version.mjs
+│   ├── bootstrap-macos.sh
+│   ├── build-release.mjs
 │   ├── apple-2fa-wait.scpt
 │   ├── mac-settings-apple-login.applescript
-│   ├── mac-settings-signed-in.applescript
-│   ├── accessibility-check.applescript
 │   └── lib/
-│       ├── credentials.js          # 终端输入 → 备份 .env
-│       ├── accessibility.js        # 辅助功能检测/引导
-│       ├── mac-settings-login.js
+│       ├── browser-engine.js
 │       ├── account-browser-flow.js
-│       ├── bidi-client.js
-│       ├── human-input-bidi.js
-│       ├── two-fa-sidecar.js
+│       ├── apple-account-flow.js
+│       ├── chrome-account-adapter.js
+│       ├── chrome-cdp/
+│       ├── mac-2fa/
+│       ├── probe-gate.js
+│       ├── bidi-client.js                  # Firefox fallback
+│       ├── human-input-bidi.js             # Firefox fallback
+│       ├── mac-settings-login.js
 │       ├── env-setup.js
-│       ├── macos.js                # Sequoia 版本/深链
-│       ├── prompt.js
 │       └── report.js
-└── dist/                   # npm run package 输出（gitignore）
+└── dist/
 ```
 
 ---
 
-## 4. 运行流程（数据流）
+## 4. 运行流程
 
 ```
-./run.sh
+./run.sh --skip-mac
   → bootstrap（确保 Node 18+）
-  → setup-environment（Firefox、辅助功能等）
-  → promptAppleCredentials（终端输入 → 写 .env 600）
-  → [Mac] mac-settings-apple-login.applescript（env: APPLE_SCRIPT_*）
-  → waitForMacSettingsLoginComplete（轮询 signed-in）
-  → [Browser] 启动 Firefox --profile --remote-debugging-port=0
-  → BiDi session → account.apple.com 登录
-  → two-fa-sidecar + apple-2fa-wait.scpt
-  → 抓取姓名/生日 → data/reports/apple-id-flow-*/report.json
+  → setup-environment（默认检查 Chrome、辅助功能、自动化权限）
+  → preflight-2fa-permissions
+  → apple-id-full-flow.mjs --skip-setup --skip-mac
+  → BROWSER_ENGINE 默认为 chrome
+  → launchChrome --remote-debugging-port=0 --user-data-dir=./data/chrome-apple-automation
+  → ChromeCdpClient → Target attach
+  → 可选 probe-gate（PROBE_BASE + PROBE_SESSION_ID）
+  → apple-account-flow 业务步骤
+  → mac-2fa actor：旧码快照/清理 → Allow → 严格格式稳定读码 → 关闭弹窗
+  → Chrome adapter 填入网页 2FA
+  → 登录成功后断开 CDP client，但保留 Chrome 页面
+  → 后续姓名/生日采集另行在该页面测试
 ```
 
-### 凭证传递
-
-- **不再**通过 AppleScript argv 传密码（`@` 等特殊字符会编译失败）
-- Node 设置环境变量：`APPLE_SCRIPT_APPLE_ID`、`APPLE_SCRIPT_PASSWORD`
-- AppleScript 内 `system attribute` 读取
-
-### AppleScript 要点
-
-- 所有 `click` / `keystroke` 必须在 `tell application "System Events"` 内，否则 **osacompile 失败**
-- Sequoia 深链：`x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings`
+完整 `./run.sh` 会先执行 Mac 系统设置登录，再执行同一 Chrome/CDP 浏览器阶段。
 
 ---
 
-## 5. 环境与安装
+## 5. 配置
 
-### install.sh
+`.env.example` 已同步 Chrome 默认配置：
 
-1. 检测 Node 18+；无则下载 nodejs.org 官方 tar 到 `.runtime/node`
-2. `setup-environment.mjs`：检查 Firefox、辅助功能
-3. 辅助功能未授权 → 打开系统设置 → 轮询等待（最长 3 分钟）
+```bash
+BROWSER_ENGINE=chrome
+CHROME_EXECUTABLE=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+CHROME_PROFILE_DIR=./data/chrome-apple-automation
+PROBE_BASE=http://127.0.0.1:8787
+PROBE_SESSION_ID=your-session-id
+```
 
-### 账号密码
+临时回退 Firefox：
 
-- **每次** `./run.sh` 终端交互输入
-- 自动写入 `.env`（权限 600）
-- 不要提交 `.env` 到 git
+```bash
+BROWSER_ENGINE=firefox
+FIREFOX_EXECUTABLE=/Applications/Firefox.app/Contents/MacOS/firefox
+FIREFOX_PROFILE_DIR=./data/firefox-apple-automation
+```
 
 ---
 
-## 6. 打包与发布
+## 6. 验证
+
+Chrome 新路线当前验收范围是登录和 2FA。成功后浏览器会保留在当前页面，后续采集功能单独测试和迁移。
 
 ```bash
-npm run package          # 仅本地打包（保留 dist/）
-npm run package:no-bump  # 不递增版本
-npm run release          # patch+1 → 打包 → 上传 GitHub Releases → 清理本地 dist/
-npm run release:no-bump  # 不递增版本，直接发布当前版本
+npm run test:chrome-cdp
+RUN_CHROME_SMOKE=1 npm run test:chrome-smoke
+./run.sh --skip-mac
 ```
 
-本地打包输出：`dist/apple-id-automation-{version}/` 与 `dist/apple-id-automation-{version}-macos.zip`
-
-**推荐发布流程**：改完代码后执行 `npm run release`，zip 上传至 [GitHub Releases](https://github.com/jiahaoyin/Apple-AutoMation/releases)，本地 `dist/` 自动清理。
-
-**其他机器拉取**（无需 clone，下载解压即用）：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/jiahaoyin/Apple-AutoMation/main/scripts/fetch-latest.sh | bash
-cd apple-id-automation-latest/apple-id-automation-*/
-./install.sh && ./run.sh
-```
-
-已 clone 仓库时也可运行 `./scripts/fetch-latest.sh`；有 `gh` 时优先用 gh，否则自动 fallback 到 curl。
-
-`build-release.mjs` 会在打包前 **校验 COPY_PATHS 是否包含所有 lib 依赖**（避免漏文件如 `macos.js`）。
+`test:chrome-cdp` 不启动真实浏览器；`test:chrome-smoke` 只有设置 `RUN_CHROME_SMOKE=1` 才会启动 Chrome。
 
 ---
 
@@ -150,52 +139,39 @@ cd apple-id-automation-latest/apple-id-automation-*/
 
 | 现象 | 处理 |
 |------|------|
-| `Cannot find module .../macos.js` | 旧 zip 缺文件，用新版本或补拷 `scripts/lib/macos.js` |
-| AppleScript `-2741` 语法错误 | 升级脚本；确认 UI 命令在 System Events tell 内 |
-| Homebrew Permission denied | 本项目**不依赖** brew；用 nodejs.org 装 Node |
-| 系统设置填表失败 | 辅助功能授权；手动打开 Apple Account 页 |
-| 2FA 超时 | Mac 系统设置需已登录；确认 FollowUpUI 弹窗 |
+| 未检测到 Chrome | 安装 Google Chrome，或设置 `CHROME_EXECUTABLE` |
+| Chrome CDP smoke 超时 | 检查 Chrome 是否能在当前用户会话打开，删除损坏的 `CHROME_PROFILE_DIR` 后重试 |
+| 允许按钮点不到 | 检查辅助功能/自动化权限；actor 会先 Return、AppleScript、cliclick、CG click，再等待手动 |
+| 读到旧验证码 | 状态机会拒绝 Allow 前旧码；若仍发生，保留 `data/reports/*/screenshots` 排查 |
+| 网页 2FA 填入失败 | 确认 macOS 验证码弹窗已关闭；Chrome adapter 会先点击输入框再 CDP 输入 |
+| Probe gate BLOCK | 查看 ChromeTest dashboard，处理 webdriver/行为/指纹风险后重跑 |
 
 ---
 
-## 8. 与 ChromeTest 的关系
+## 8. 发布与分发
 
-- **ChromeTest**（`/Users/yu/ChromeTest`）：浏览器指纹 / 交互风险**探针**平台（前后端 + Playwright/Puppeteer/Firefox BiDi probe）
-- **本仓库**：仅 Apple ID macOS + Firefox 自动化，从 ChromeTest 的 `scripts/` 拆出（2025-07）
-- 两仓库**独立版本号、独立推送**，互不影响
-
-**正式跑 `./run.sh` 前**，建议在执行机跑探针门禁（云端或本地）：
+`build-release.mjs` 必须包含所有 `scripts/lib` 新依赖，特别是 `chrome-cdp/`、`mac-2fa/`、`probe-gate.js`。
 
 ```bash
-export PROBE_BASE=https://your-probe-server
-cd /path/to/ChromeTest && npm run probe:gate:firefox
-# PASS 后再执行本仓库 ./run.sh
+npm run package
+npm run release
 ```
 
-探针配置手册：`ChromeTest/docs/AUTOMATION_PLAYBOOK.md`
-
 ---
 
-## 9. 开发备忘
-
-- 改功能后：`npm run release` 发布至 GitHub Releases
-- 每次发布默认 **patch 版本 +1**（1.0.2 → 1.0.3）
-- 测试机：macOS 15.6+，Terminal 需辅助功能
-- 勿在仓库中提交：`.env`、`data/`、`.runtime/`、`dist/`
-
----
-
-## 10. 关键入口文件速查
+## 9. 关键入口文件速查
 
 | 需求 | 文件 |
 |------|------|
 | 改总流程 | `scripts/apple-id-full-flow.mjs` |
+| 改浏览器引擎配置 | `scripts/lib/browser-engine.js` |
+| 改 Chrome CDP 基础层 | `scripts/lib/chrome-cdp/` |
+| 改浏览器业务流程 | `scripts/lib/apple-account-flow.js` |
+| 改 Chrome 页面适配 | `scripts/lib/chrome-account-adapter.js` |
+| 改 2FA 状态机 | `scripts/lib/mac-2fa/state.js` |
+| 改 2FA 编排 | `scripts/lib/mac-2fa/actor.js` |
 | 改系统设置登录 | `scripts/mac-settings-apple-login.applescript` |
-| 改浏览器登录/采集 | `scripts/lib/account-browser-flow.js` |
-| 改 2FA 读码 | `scripts/apple-2fa-wait.scpt` |
 | 改安装/环境 | `scripts/lib/env-setup.js`, `install.sh` |
-| 改打包/发布 | `scripts/build-release.mjs` → `COPY_PATHS`；`npm run release` |
+| 改打包/发布 | `scripts/build-release.mjs` |
 
----
-
-*最后更新：2025-07-02，版本 1.0.2*
+*最后更新：2026-07-08，Chrome CDP 默认路线。*

@@ -39,11 +39,27 @@ import {
 } from "./browser-session.js";
 import { startMac2FAWait } from "./two-fa-sidecar.js";
 import { saveScreenshot } from "./report.js";
+import { launchChrome, stopChrome } from "./chrome-cdp/launch.js";
+import { ChromeCdpClient } from "./chrome-cdp/client.js";
+import { attachToPageTarget } from "./chrome-cdp/targets.js";
+import { createChromeAccountAdapter } from "./chrome-account-adapter.js";
+import { runAppleAccountLogin } from "./apple-account-flow.js";
+import { createMac2FASystemAdapter } from "./mac-2fa/system-adapter.js";
+import { waitForMac2FACode } from "./mac-2fa/actor.js";
+import { runProbeGateCheck } from "./probe-gate.js";
 
 const ACCOUNT_HOME = "https://account.apple.com/";
 const ACCOUNT_MANAGE = "https://account.apple.com/account/manage";
 const ACCOUNT_PERSONAL = "https://account.apple.com/account/manage/section/information";
 const SIGN_IN_URL = "https://appleid.apple.com/sign-in";
+
+export function selectBrowserEngine(options = {}) {
+  const engine = options.browserConfig?.engine ?? "chrome";
+  if (engine !== "firefox" && engine !== "chrome") {
+    throw new Error(`不支持的浏览器引擎: ${engine}`);
+  }
+  return engine;
+}
 
 const USER_SELECTORS = [
   "#account_name_text_field",
@@ -337,12 +353,78 @@ async function runWebLogin(bidi, human, creds, options = {}) {
   console.log("[Firefox] ✓ account 会话有效");
 }
 
+export async function runChromeAccountBrowserPhase({ creds, reportDir, browserConfig = {}, deps = {} }) {
+  const realDeps = {
+    launchChrome,
+    stopChrome,
+    ChromeCdpClient,
+    attachToPageTarget,
+    createAdapter: createChromeAccountAdapter,
+    createMacAdapter: createMac2FASystemAdapter,
+    runProbeGateCheck,
+    ...deps,
+  };
+
+  let launched;
+  let client;
+  let completed = false;
+  try {
+    launched = await realDeps.launchChrome({ url: SIGN_IN_URL, ...browserConfig });
+    client = new realDeps.ChromeCdpClient(launched.wsUrl);
+    await client.connect();
+    const target = await realDeps.attachToPageTarget(client, /appleid|account\.apple/);
+
+    const probe = await realDeps.runProbeGateCheck({
+      probeBase: browserConfig.probeBase,
+      sessionId: browserConfig.probeSessionId ?? process.env.PROBE_SESSION_ID,
+      engine: "chrome",
+      formal: browserConfig.formal === true,
+    });
+
+    const adapter = realDeps.createAdapter({
+      client,
+      sessionId: target.sessionId,
+      signInUrl: process.env.BROWSER_SIGN_IN_URL || SIGN_IN_URL,
+    });
+    const mac = realDeps.createMacAdapter({ reportDir });
+    let twoFaCode = null;
+    const twoFa = {
+      async waitForCode() {
+        const hit = await waitForMac2FACode({ mac, reportDir });
+        twoFaCode = hit.code;
+        return hit.code;
+      },
+    };
+
+    const session = await runAppleAccountLogin({ adapter, twoFa, creds });
+    completed = true;
+    return {
+      success: session.signedIn === true,
+      engine: "chrome",
+      session,
+      twoFaCode,
+      probe,
+      profileDir: launched.profileDir,
+      browserKeptOpen: true,
+      keepOpenReason: "login_completed_for_manual_collection_tests",
+    };
+  } finally {
+    if (client) await client.close().catch(() => {});
+    if (!completed && launched?.process) await realDeps.stopChrome(launched.process).catch(() => {});
+  }
+}
+
 /**
  * @param {object} params
  * @param {{ appleId: string, password: string }} params.creds
  * @param {string} params.reportDir
+ * @param {{ engine?: string }} [params.browserConfig]
  */
-export async function runAccountBrowserPhase({ creds, reportDir }) {
+export async function runAccountBrowserPhase({ creds, reportDir, browserConfig }) {
+  const engine = selectBrowserEngine({ browserConfig });
+  if (engine === "chrome") {
+    return runChromeAccountBrowserPhase({ creds, reportDir, browserConfig });
+  }
   console.log("\n[Firefox] 启动独立 Profile + WebDriver BiDi…");
 
   const axOk = await isAccessibilityGranted().catch(() => false);
