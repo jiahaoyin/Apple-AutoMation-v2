@@ -47,10 +47,20 @@ export async function queryVisibleElement(client, sessionId, selectors) {
         style.display !== "none" && style.visibility !== "hidden" && opacity > 0.1 &&
         !el.disabled && el.tabIndex !== -1;
     };
-    const roots = [document];
+    const collectRoots = (root, seen = new Set()) => {
+      if (!root || seen.has(root)) return [];
+      seen.add(root);
+      const roots = [root];
+      const nodes = root.querySelectorAll ? Array.from(root.querySelectorAll("*")) : [];
+      for (const node of nodes) {
+        if (node.shadowRoot) roots.push(...collectRoots(node.shadowRoot, seen));
+      }
+      return roots;
+    };
+    const roots = collectRoots(document);
     for (const frame of Array.from(document.querySelectorAll("iframe"))) {
       try {
-        if (frame.contentDocument) roots.push(frame.contentDocument);
+        if (frame.contentDocument) roots.push(...collectRoots(frame.contentDocument));
       } catch (_) {}
     }
     for (const root of roots) {
@@ -89,9 +99,19 @@ export async function waitForVisibleElement(client, sessionId, selectors, option
 
 export async function readInputValue(client, sessionId, selector) {
   const expression = `(function readInputValue() {
-    const roots = [document];
+    const collectRoots = (root, seen = new Set()) => {
+      if (!root || seen.has(root)) return [];
+      seen.add(root);
+      const roots = [root];
+      const nodes = root.querySelectorAll ? Array.from(root.querySelectorAll("*")) : [];
+      for (const node of nodes) {
+        if (node.shadowRoot) roots.push(...collectRoots(node.shadowRoot, seen));
+      }
+      return roots;
+    };
+    const roots = collectRoots(document);
     for (const frame of Array.from(document.querySelectorAll("iframe"))) {
-      try { if (frame.contentDocument) roots.push(frame.contentDocument); } catch (_) {}
+      try { if (frame.contentDocument) roots.push(...collectRoots(frame.contentDocument)); } catch (_) {}
     }
     for (const root of roots) {
       const el = root.querySelector(${JSON.stringify(selector)});

@@ -2,7 +2,19 @@ import { centerOfBox, queryVisibleElement, readInputValue, waitForPageReady, wai
 import { clickAt, typeText } from "./chrome-cdp/input.js";
 
 const DEFAULT_SIGN_IN_URL = "https://appleid.apple.com/sign-in";
-const EMAIL_SELECTORS = ["#account_name_text_field", 'input[name="accountName"]', 'input[autocomplete="username"]', 'input[type="email"]'];
+const EMAIL_SELECTORS = [
+  "#account_name_text_field",
+  'input[name="accountName"]',
+  'input[autocomplete="username"]',
+  'input[type="email"]',
+  'input[aria-label*="email" i]',
+  'input[aria-label*="Apple" i]',
+  'input[aria-label*="电子邮件" i]',
+  'input[placeholder*="电子邮件" i]',
+  'input[placeholder*="邮件" i]',
+  'input[placeholder*="Apple ID" i]',
+  'input[placeholder*="手机号" i]',
+];
 const PASSWORD_SELECTORS = ["#password_text_field", 'input[name="password"]', 'input[type="password"]', 'input[autocomplete="current-password"]'];
 const SUBMIT_SELECTORS = ["#sign-in", "button#sign-in", 'button[type="submit"]'];
 const REMEMBER_SELECTORS = ['input[type="checkbox"][name*="remember" i]', 'input[type="checkbox"][id*="remember" i]', 'label[for*="remember" i]', '[data-testid*="remember" i]'];

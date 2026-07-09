@@ -26,7 +26,7 @@
     "test:2fa-permissions": "node scripts/test-2fa-permissions.mjs",
     "test:2fa-allow": "node scripts/test-2fa-allow.mjs",
     "test:2fa-settings": "node scripts/test-2fa-settings-code.mjs",
-    "test:chrome-cdp": "node scripts/test-browser-engine-config.mjs && node scripts/test-chrome-cdp-client.mjs && node scripts/test-chrome-cdp-targets.mjs && node scripts/test-chrome-cdp-dom-input.mjs && node scripts/test-chrome-account-adapter.mjs && node scripts/test-chrome-account-wait.mjs && node scripts/test-chrome-stealth-probe.mjs && node scripts/test-apple-account-flow.mjs && node scripts/test-account-browser-flow-routing.mjs && node scripts/test-chrome-account-browser-phase.mjs && node scripts/test-2fa-state-machine.mjs && node scripts/test-2fa-actor.mjs && node scripts/test-2fa-system-adapter.mjs && node scripts/test-probe-gate-config.mjs",
+    "test:chrome-cdp": "node scripts/test-browser-engine-config.mjs && node scripts/test-chrome-cdp-client.mjs && node scripts/test-chrome-cdp-targets.mjs && node scripts/test-chrome-cdp-dom-input.mjs && node scripts/test-chrome-dom-shadow.mjs && node scripts/test-chrome-account-adapter.mjs && node scripts/test-chrome-account-wait.mjs && node scripts/test-chrome-stealth-probe.mjs && node scripts/test-apple-account-flow.mjs && node scripts/test-account-browser-flow-routing.mjs && node scripts/test-chrome-account-browser-phase.mjs && node scripts/test-2fa-state-machine.mjs && node scripts/test-2fa-actor.mjs && node scripts/test-2fa-system-adapter.mjs && node scripts/test-probe-gate-config.mjs",
     "test:chrome-smoke": "node scripts/test-chrome-cdp-smoke.mjs"
   }
 }
