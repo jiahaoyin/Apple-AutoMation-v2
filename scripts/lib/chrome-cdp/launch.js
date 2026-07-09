@@ -19,6 +19,11 @@ export function makeBrowserWsUrl({ port, browserPath }) {
   return `ws://127.0.0.1:${port}${browserPath}`;
 }
 
+export function clearDevToolsActivePort(profileDir) {
+  const file = path.join(profileDir, "DevToolsActivePort");
+  if (fs.existsSync(file)) fs.rmSync(file, { force: true });
+}
+
 async function waitForActivePort(profileDir, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   const file = path.join(profileDir, "DevToolsActivePort");
@@ -34,6 +39,7 @@ export async function launchChrome(options = {}) {
   const executable = options.executablePath ?? cfg.chromeExecutable;
   const profileDir = resolveProfileDir(options.profileDir ?? cfg.chromeProfileDir, options.root ?? process.cwd());
   fs.mkdirSync(profileDir, { recursive: true });
+  clearDevToolsActivePort(profileDir);
 
   const args = [
     `--user-data-dir=${profileDir}`,
@@ -60,8 +66,13 @@ export async function launchChrome(options = {}) {
     }
   });
 
-  const active = await waitForActivePort(profileDir, options.launchTimeoutMs ?? 20_000);
-  return { process: child, wsUrl: makeBrowserWsUrl(active), profileDir, stderr };
+  try {
+    const active = await waitForActivePort(profileDir, options.launchTimeoutMs ?? 20_000);
+    return { process: child, wsUrl: makeBrowserWsUrl(active), profileDir, stderr };
+  } catch (err) {
+    const detail = stderr.trim() ? `\nChrome stderr:\n${stderr.trim().slice(-2000)}` : "";
+    throw new Error(`${err instanceof Error ? err.message : String(err)}${detail}`);
+  }
 }
 
 export function stopChrome(proc, timeoutMs = 5000) {

@@ -1,8 +1,18 @@
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function socketOpenState(WebSocketImpl) {
+  return WebSocketImpl?.OPEN ?? 1;
+}
+
 export class ChromeCdpClient {
   constructor(wsUrl, options = {}) {
     this.wsUrl = wsUrl;
     this.ws = options.socket ?? null;
+    this.WebSocketImpl = options.WebSocketImpl ?? WebSocket;
     this.timeoutMs = options.timeoutMs ?? 120_000;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? 2_000;
+    this.connectRetryDelayMs = options.connectRetryDelayMs ?? 250;
+    this.maxConnectAttempts = options.maxConnectAttempts ?? 20;
     this.nextId = 0;
     this.pending = new Map();
     if (this.ws) this.installMessageHandler();
@@ -19,15 +29,50 @@ export class ChromeCdpClient {
     }
   }
 
+  connectOnce() {
+    const ws = new this.WebSocketImpl(this.wsUrl);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+      const timer = setTimeout(() => {
+        try { ws.close?.(); } catch {}
+        finish(reject, new Error(`CDP WebSocket connection timed out: ${this.wsUrl}`));
+      }, this.connectTimeoutMs);
+      ws.onopen = () => {
+        this.ws = ws;
+        finish(resolve, this);
+      };
+      ws.onerror = (err) => {
+        try { ws.close?.(); } catch {}
+        const detail = err?.message ? ` (${err.message})` : "";
+        finish(reject, new Error(`CDP WebSocket connection failed: ${this.wsUrl}${detail}`));
+      };
+    });
+  }
+
   async connect() {
     if (this.ws) return this;
-    this.ws = new WebSocket(this.wsUrl);
-    await new Promise((resolve, reject) => {
-      this.ws.onopen = () => resolve();
-      this.ws.onerror = () => reject(new Error(`CDP WebSocket connection failed: ${this.wsUrl}`));
-    });
-    this.installMessageHandler();
-    return this;
+    let lastError;
+    for (let attempt = 1; attempt <= this.maxConnectAttempts; attempt++) {
+      try {
+        await this.connectOnce();
+        this.installMessageHandler();
+        return this;
+      } catch (err) {
+        lastError = err;
+        if (attempt < this.maxConnectAttempts) await sleep(this.connectRetryDelayMs);
+      }
+    }
+    throw new Error(
+      `CDP WebSocket connection failed after ${this.maxConnectAttempts} attempts: ${this.wsUrl}. ` +
+        `Chrome may not have finished opening its DevTools endpoint, or the profile is locked. ` +
+        `Last error: ${lastError?.message ?? lastError}`
+    );
   }
 
   handleMessage(data) {
@@ -49,7 +94,7 @@ export class ChromeCdpClient {
   }
 
   send(method, params = {}, sessionId = undefined) {
-    if (!this.ws || this.ws.readyState !== 1) {
+    if (!this.ws || this.ws.readyState !== socketOpenState(this.WebSocketImpl)) {
       return Promise.reject(new Error("CDP WebSocket is not open"));
     }
     const id = ++this.nextId;
