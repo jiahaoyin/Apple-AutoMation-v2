@@ -42,11 +42,13 @@ import { saveScreenshot } from "./report.js";
 import { launchChrome, stopChrome } from "./chrome-cdp/launch.js";
 import { ChromeCdpClient } from "./chrome-cdp/client.js";
 import { attachToPageTarget } from "./chrome-cdp/targets.js";
+import { applyChromeStealth } from "./chrome-cdp/stealth.js";
 import { createChromeAccountAdapter } from "./chrome-account-adapter.js";
 import { runAppleAccountLogin } from "./apple-account-flow.js";
 import { createMac2FASystemAdapter } from "./mac-2fa/system-adapter.js";
 import { waitForMac2FACode } from "./mac-2fa/actor.js";
 import { runProbeGateCheck } from "./probe-gate.js";
+import { runLocalProbeGate } from "./local-probe-gate.js";
 
 const ACCOUNT_HOME = "https://account.apple.com/";
 const ACCOUNT_MANAGE = "https://account.apple.com/account/manage";
@@ -362,6 +364,8 @@ export async function runChromeAccountBrowserPhase({ creds, reportDir, browserCo
     createAdapter: createChromeAccountAdapter,
     createMacAdapter: createMac2FASystemAdapter,
     runProbeGateCheck,
+    runLocalProbeGate,
+    applyChromeStealth,
     ...deps,
   };
 
@@ -373,6 +377,16 @@ export async function runChromeAccountBrowserPhase({ creds, reportDir, browserCo
     client = new realDeps.ChromeCdpClient(launched.wsUrl);
     await client.connect();
     const target = await realDeps.attachToPageTarget(client, /appleid|account\.apple/);
+    await realDeps.applyChromeStealth(client, target.sessionId);
+
+    const localProbe = await realDeps.runLocalProbeGate({
+      enabled: browserConfig.localProbeGate === true || process.env.RUN_LOCAL_PROBE_GATE === "1",
+      engine: "chrome",
+      probeBase: browserConfig.probeBase,
+      chromeExecutable: browserConfig.chromeExecutable,
+      minScore: browserConfig.minProbeScore ?? 80,
+      minInteractionScore: browserConfig.minInteractionScore ?? 70,
+    });
 
     const probe = await realDeps.runProbeGateCheck({
       probeBase: browserConfig.probeBase,
@@ -404,6 +418,7 @@ export async function runChromeAccountBrowserPhase({ creds, reportDir, browserCo
       session,
       twoFaCode,
       probe,
+      localProbe,
       profileDir: launched.profileDir,
       browserKeptOpen: true,
       keepOpenReason: "login_completed_for_manual_collection_tests",

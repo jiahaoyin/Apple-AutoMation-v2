@@ -13,6 +13,7 @@ export async function runAppleAccountLogin({ adapter, twoFa, creds }) {
     "openSignIn",
     "fillEmail",
     "submitEmail",
+    "ensureRememberAccount",
     "fillPassword",
     "submitPassword",
     "waitFor2FAInput",
@@ -27,6 +28,7 @@ export async function runAppleAccountLogin({ adapter, twoFa, creds }) {
   await adapter.openSignIn();
   await adapter.fillEmail(creds.appleId);
   await adapter.submitEmail();
+  await adapter.ensureRememberAccount();
   await adapter.fillPassword(creds.password);
   await adapter.submitPassword();
 

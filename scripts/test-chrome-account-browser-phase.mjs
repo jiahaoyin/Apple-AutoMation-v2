@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { runChromeAccountBrowserPhase } from "./lib/account-browser-flow.js";
 
 let stopChromeCalled = false;
+let stealthCalled = false;
+let localProbeCalled = false;
 const result = await runChromeAccountBrowserPhase({
   creds: { appleId: "user@example.com", password: "secret" },
   reportDir: "/tmp/report",
@@ -22,6 +24,7 @@ const result = await runChromeAccountBrowserPhase({
         async openSignIn() {},
         async fillEmail() {},
         async submitEmail() {},
+        async ensureRememberAccount() {},
         async fillPassword() {},
         async submitPassword() {},
         async waitFor2FAInput() {},
@@ -42,6 +45,8 @@ const result = await runChromeAccountBrowserPhase({
     },
     async stopChrome() { stopChromeCalled = true; },
     async runProbeGateCheck() { return { skipped: true }; },
+    async runLocalProbeGate() { localProbeCalled = true; return { skipped: true }; },
+    async applyChromeStealth() { stealthCalled = true; },
   },
 });
 
@@ -51,5 +56,7 @@ assert.equal(result.session.signedIn, true);
 assert.equal(result.twoFaCode, "123456");
 assert.equal(result.browserKeptOpen, true);
 assert.equal(stopChromeCalled, false);
+assert.equal(stealthCalled, true);
+assert.equal(localProbeCalled, true);
 
 console.log("chrome account browser phase tests passed");

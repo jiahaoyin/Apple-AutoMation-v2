@@ -39,6 +39,10 @@ CHROME_PROFILE_DIR=./data/chrome-apple-automation
 # 可选：正式跑前接入 ChromeTest gate
 PROBE_BASE=http://127.0.0.1:8787
 PROBE_SESSION_ID=your-session-id
+RUN_LOCAL_PROBE_GATE=0
+CHROMETEST_DIR=/Users/yu/ChromeTest
+GATE_MIN_SCORE=80
+GATE_MIN_INTERACTION_SCORE=70
 
 # 历史 fallback
 # BROWSER_ENGINE=firefox

@@ -44,3 +44,24 @@ assert(calls.some((c) => c[0] === "type" && c[2] === "secret"));
 assert(calls.some((c) => c[0] === "type" && c[2] === "123456"));
 
 console.log("chrome account adapter tests passed");
+
+
+const mismatchAdapter = createChromeAccountAdapter({
+  client: cdp,
+  sessionId: "s1",
+  timing: { pollMs: 1, elementTimeoutMs: 10, thinkMinMs: 0, thinkMaxMs: 0 },
+  dom: {
+    async waitForVisibleElement(_client, _sessionId, selectors) {
+      return { found: true, selector: selectors[0], box: { x: 1, y: 1, width: 20, height: 20 } };
+    },
+    async queryVisibleElement(_client, _sessionId, selectors) {
+      return { found: true, selector: selectors[0], box: { x: 1, y: 1, width: 20, height: 20 } };
+    },
+    async readInputValue() { return "000000"; },
+  },
+  input: {
+    async clickAt() {},
+    async typeText() {},
+  },
+});
+await assert.rejects(() => mismatchAdapter.fill2FACode("123456"), /2FA readback mismatch/);

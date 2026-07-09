@@ -23,9 +23,12 @@ const found = await queryVisibleElement(client, "session-1", ["#missing", "input
 assert.deepEqual(found, { found: true, selector: "input", box: { x: 10, y: 20, width: 100, height: 30 }, value: "" });
 assert.equal(await readInputValue(client, "session-1", "input"), "abc");
 
-await clickAt(client, "session-1", 50, 60, { pauseMs: 0 });
-assert.deepEqual(client.sent.slice(-3).map((x) => x.method), ["Input.dispatchMouseEvent", "Input.dispatchMouseEvent", "Input.dispatchMouseEvent"]);
-assert.deepEqual(client.sent.at(-2).params, { type: "mousePressed", x: 50, y: 60, button: "left", clickCount: 1 });
+const beforeClick = client.sent.length;
+await clickAt(client, "session-1", 50, 60, { pauseMs: 0, steps: 8, box: { x: 0, y: 0, width: 100, height: 80 } });
+const mouseEvents = client.sent.slice(beforeClick).filter((x) => x.method === "Input.dispatchMouseEvent");
+assert(mouseEvents.filter((x) => x.params.type === "mouseMoved").length >= 8, "bezier mouse movement emits multiple move samples");
+assert.deepEqual(mouseEvents.at(-2).params.type, "mousePressed");
+assert.deepEqual(mouseEvents.at(-1).params.type, "mouseReleased");
 
 await typeText(client, "session-1", "A1", { delayMs: 0 });
 const keyEvents = client.sent.filter((x) => x.method === "Input.dispatchKeyEvent");
